@@ -320,5 +320,45 @@ describe('The data layer helper library', () => {
         expect(helper.get('sum')).toBe(3);
       });
     });
+
+    describe('prototype pollution protection', () => {
+      afterEach(() => {
+        delete Object.prototype['polluted'];
+      });
+
+      it('does not pollute Object.prototype via pushed payloads or set', () => {
+        const payloads = [
+          '{"__proto__":{"polluted":"top"}}',
+          '{"a":{"__proto__":{"polluted":"nested"}}}',
+          '{"a":[{"__proto__":{"polluted":"array"}}]}',
+          '{"a.b":{"__proto__":{"polluted":"dotted"}}}',
+          '{"a":{"b":{"__proto__":{"polluted":"deep"}}}}',
+          '{"a":{"constructor":{"prototype":{"polluted":"ctor"}}}}',
+        ];
+        for (let i = 0; i < payloads.length; i++) {
+          dataLayer.push(JSON.parse(payloads[i]));
+        }
+        const commandAPI = function() {
+          dataLayer.push(arguments);
+        };
+        commandAPI('set', 'c', JSON.parse('{"__proto__":{"polluted":"set"}}'));
+        dataLayer.push({user: {name: 'a'}}, {user: {role: 'b'}});
+
+        expect(({})['polluted']).toBeUndefined();
+        expect(Object.prototype.hasOwnProperty.call(
+            Object.prototype, 'polluted')).toBeFalse();
+        expect(helper.get('user')).toEqual({name: 'a', role: 'b'});
+      });
+
+      it('does not pollute Object.prototype via flatten after _clear', () => {
+        dataLayer.push(JSON.parse(
+            '{"a":{"_clear":true,"b":{"__proto__":{"polluted":"clear"}}}}'));
+        helper.flatten();
+
+        expect(({})['polluted']).toBeUndefined();
+        expect(Object.prototype.hasOwnProperty.call(
+            Object.prototype, 'polluted')).toBeFalse();
+      });
+    });
   });
 });
