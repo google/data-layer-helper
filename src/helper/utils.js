@@ -80,6 +80,7 @@ function merge(from, to) {
   const allowMerge = !from['_clear'];
   for (const property in from) {
     if (hasOwn(from, property)) {
+      if (property === '__proto__' || property === 'constructor') continue;
       const fromProperty = from[property];
       if (isArray(fromProperty) && allowMerge) {
         if (!isArray(to[property])) to[property] = [];

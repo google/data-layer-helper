@@ -351,4 +351,85 @@ describe('The `merge` function of helper', () => {
     assertMerge({a: {}, _clear: 0}, {a: {x: 1}}, {a: {x: 1}});
     assertMerge({a: {}, _clear: ''}, {a: {x: 1}}, {a: {x: 1}});
   });
+
+  describe('prototype pollution protection', () => {
+    afterEach(() => {
+      delete Object.prototype['polluted'];
+      delete Array.prototype[0];
+    });
+
+    it('ignores top-level, nested, and null-prototype `__proto__` keys', () => {
+      const topLevel = JSON.parse('{"__proto__":{"polluted":"yes"},"safe":1}');
+      const topTarget = {};
+      merge(topLevel, topTarget);
+
+      expect(topTarget).toEqual({safe: 1});
+      expect(Object.getPrototypeOf(topTarget)).toBe(Object.prototype);
+      expect(({})['polluted']).toBeUndefined();
+      expect(Object.prototype.hasOwnProperty.call(
+          Object.prototype, 'polluted')).toBeFalse();
+
+      const nested = JSON.parse(
+          '{"a":{"__proto__":{"polluted":"yes"},"safe":2}}');
+      const nestedTarget = {};
+      merge(nested, nestedTarget);
+
+      expect(nestedTarget).toEqual({a: {safe: 2}});
+      expect(Object.getPrototypeOf(nestedTarget.a)).toBe(Object.prototype);
+      expect(({})['polluted']).toBeUndefined();
+      expect(Object.prototype.hasOwnProperty.call(
+          Object.prototype, 'polluted')).toBeFalse();
+
+      const nullProto = Object.create(null);
+      nullProto['__proto__'] = {polluted: 'yes'};
+      nullProto['safe'] = 3;
+      const nullProtoTarget = {};
+      merge(nullProto, nullProtoTarget);
+
+      expect(nullProtoTarget).toEqual({safe: 3});
+      expect(({})['polluted']).toBeUndefined();
+    });
+
+    it('ignores `__proto__` keys nested under arrays and `_clear` merges',
+        () => {
+          const inArray = JSON.parse(
+              '{"a":[{"__proto__":{"polluted":"yes"},"safe":1}]}');
+          const arrayTarget = {};
+          merge(inArray, arrayTarget);
+
+          expect(arrayTarget).toEqual({a: [{safe: 1}]});
+          expect(({})['polluted']).toBeUndefined();
+
+          const withClear = JSON.parse(
+              '{"a":{"_clear":true,"__proto__":{"polluted":"yes"},"safe":2}}');
+          const clearTarget = {};
+          merge(withClear, clearTarget);
+
+          expect(clearTarget).toEqual({a: {safe: 2}});
+          expect(Object.getPrototypeOf(clearTarget.a)).toBe(Object.prototype);
+          expect(({})['polluted']).toBeUndefined();
+
+          const arrayWithProto = [];
+          Object.defineProperty(arrayWithProto, '__proto__', {
+            value: ['polluted'],
+            enumerable: true,
+          });
+          merge(arrayWithProto, []);
+
+          expect(Array.prototype[0]).toBeUndefined();
+        });
+
+    it('ignores `constructor` keys', () => {
+      const payload = JSON.parse(
+          '{"a":{"constructor":{"prototype":{"polluted":"yes"}},"safe":1}}');
+      const target = {};
+      merge(payload, target);
+
+      expect(target).toEqual({a: {safe: 1}});
+      expect(target.a.constructor).toBe(Object);
+      expect(({})['polluted']).toBeUndefined();
+      expect(Object.prototype.hasOwnProperty.call(
+          Object.prototype, 'polluted')).toBeFalse();
+    });
+  });
 });
